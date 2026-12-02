@@ -35,3 +35,15 @@ def test_real_model_fills_fields_from_the_conversation():
     assert turn.fields.party1.name == "Jane Doe"
     assert "delaware" in turn.fields.governing_law.lower()
     assert turn.fields.mnda_term_years == 2
+
+
+def test_real_model_records_companies_before_signers_are_known():
+    # Regression: the model used to wait for a signer before recording a party's company.
+    turn = respond(
+        [Message(role="user", content="NDA between Acme Corp and Globex, California law")],
+        NdaFields.model_validate(FIELDS),
+    )
+
+    companies = (turn.fields.party1.company + turn.fields.party2.company).lower()
+    assert "acme" in companies and "globex" in companies
+    assert "california" in turn.fields.governing_law.lower()
