@@ -1,2 +1,30 @@
 # prelegal
-toy project to make legal agreements
+
+Toy SaaS for drafting legal agreements from the Common Paper templates in `templates/`.
+
+## Run it
+
+Everything runs in one Docker container at <http://localhost:8000>:
+
+```bash
+scripts/start-mac.sh      # or scripts/start-linux.sh, scripts/start-windows.ps1
+scripts/stop-mac.sh       # or scripts/stop-linux.sh,  scripts/stop-windows.ps1
+```
+
+Sign-in is a placeholder for now: any email and password will do.
+
+## Layout
+
+- `frontend/` – Next.js app, exported as static files (`npm run build` → `out/`).
+- `backend/` – FastAPI (uv project). Serves `/api/*` and the exported frontend; recreates
+  the SQLite database on every start.
+- `templates/`, `catalog.json` – the agreement templates.
+
+## Develop
+
+```bash
+cd frontend && npm install && npm run dev                  # http://localhost:3000
+cd backend && uv run uvicorn prelegal_backend.main:app --reload --port 8000
+cd frontend && npm test && npm run lint
+cd backend && uv run pytest
+```
