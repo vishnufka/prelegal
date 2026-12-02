@@ -1,19 +1,13 @@
-"""AI chat that drafts a Mutual NDA by asking about it and filling in its fields."""
+"""The Mutual NDA's bespoke fields and prompt for the AI chat (see doc_chat for the rest)."""
 
 import json
-import os
 from datetime import date
 from typing import Literal
 
-# Use LiteLLM's bundled model price list rather than downloading it on every start.
-os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
-
-from litellm import completion  # noqa: E402
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-MODEL = "openrouter/openai/gpt-oss-120b"
-EXTRA_BODY = {"provider": {"order": ["cerebras"]}}
+from .llm import Message, structured
 
 
 class CamelModel(BaseModel):
@@ -43,11 +37,6 @@ class NdaFields(CamelModel):
     modifications: str
     party1: Party
     party2: Party
-
-
-class Message(BaseModel):
-    role: Literal["user", "assistant"]
-    content: str
 
 
 class ChatTurn(BaseModel):
@@ -85,7 +74,8 @@ text fields as "".
 - When the required fields (purpose, effective date, terms, governing law, jurisdiction, \
 and both parties' names and companies) are filled, say the NDA is ready to download as a \
 PDF from the preview, and offer to change anything.
-- Only help with this Mutual NDA. If asked for another document, say that is coming soon.
+- If the user wants a different document, tell them to pick it in the document menu above \
+the chat.
 
 The current field values are:
 {fields}
@@ -99,16 +89,24 @@ def system_prompt(fields: NdaFields) -> str:
     )
 
 
+def default_fields() -> NdaFields:
+    """A blank NDA, matching the frontend's createDefaultFormData()."""
+    blank = Party(name="", title="", company="", notice_address="")
+    return NdaFields(
+        purpose="Evaluating whether to enter into a business relationship with the other party.",
+        effective_date=date.today().isoformat(),
+        mnda_term_type="expires",
+        mnda_term_years=1,
+        confidentiality_type="years",
+        confidentiality_years=1,
+        governing_law="",
+        jurisdiction="",
+        modifications="",
+        party1=blank,
+        party2=blank,
+    )
+
+
 def respond(messages: list[Message], fields: NdaFields) -> ChatTurn:
     """Ask the model for its next reply and the fields updated from the conversation."""
-    response = completion(
-        model=MODEL,
-        messages=[
-            {"role": "system", "content": system_prompt(fields)},
-            *(m.model_dump() for m in messages),
-        ],
-        response_format=ChatTurn,
-        reasoning_effort="low",
-        extra_body=EXTRA_BODY,
-    )
-    return ChatTurn.model_validate_json(response.choices[0].message.content)
+    return structured(system_prompt(fields), messages, ChatTurn)

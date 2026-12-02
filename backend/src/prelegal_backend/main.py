@@ -6,9 +6,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
-
-from . import nda_chat
+from . import doc_chat, documents
 from .db import init_db
 
 # Local runs read OPENROUTER_API_KEY from the repo's .env; in Docker it comes from --env-file.
@@ -23,15 +21,27 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-class ChatRequest(BaseModel):
-    messages: list[nda_chat.Message] = Field(min_length=1)
-    fields: nda_chat.NdaFields
+@api.get("/documents")
+def list_documents() -> list[documents.Document]:
+    return documents.list_documents()
 
 
-@api.post("/chat")
-def chat(request: ChatRequest) -> nda_chat.ChatTurn:
+@api.get("/documents/{doc_id}")
+def get_document(doc_id: str) -> documents.DocumentDetail:
     try:
-        return nda_chat.respond(request.messages, request.fields)
+        return documents.get_document(doc_id)
+    except KeyError:
+        raise HTTPException(404, f"Unknown document: {doc_id}") from None
+
+
+@api.post("/chat", response_model_by_alias=True)
+def chat(request: doc_chat.ChatRequest) -> doc_chat.ChatResponse:
+    try:
+        return doc_chat.respond(request)
+    except KeyError:
+        raise HTTPException(404, f"Unknown document: {request.document_id}") from None
+    except doc_chat.InvalidFields as error:
+        raise HTTPException(422, error.errors) from None
     except Exception as error:
         logger.exception("AI chat failed")
         raise HTTPException(502, "The AI assistant is unavailable. Please try again.") from error

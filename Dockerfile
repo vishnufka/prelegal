@@ -4,7 +4,7 @@ WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
-# The NDA page reads ../templates at build time.
+# The pages read ../templates at build time (the backend reads them at runtime too).
 COPY templates/ /app/templates/
 RUN npm run build
 
@@ -18,6 +18,9 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY backend/ ./
 RUN uv sync --locked --no-dev
 COPY --from=frontend /app/frontend/out ./static
+# The document catalog and templates the backend reads (DATA_DIR defaults to /app).
+COPY catalog.json /app/catalog.json
+COPY templates/ /app/templates/
 
 # The SQLite database lives inside the container and is recreated on every start.
 ENV STATIC_DIR=/app/backend/static DATABASE_PATH=/app/backend/data/prelegal.db

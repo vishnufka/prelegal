@@ -1,30 +1,26 @@
 "use client";
 
 import { useState } from "react";
-import type { CoverPage } from "@/lib/nda/coverPage";
-import type { NdaTemplate } from "@/lib/nda/types";
 
 interface DownloadButtonProps {
-  coverPage: CoverPage;
-  template: NdaTemplate;
+  /** Builds the PDF document element; called on click so the PDF code loads lazily. */
+  renderDocument: () => Promise<React.ReactElement>;
   fileName: string;
   disabled: boolean;
   /** Id of the element explaining why the button may be disabled. */
   describedBy?: string;
 }
 
-export function DownloadButton({ coverPage, template, fileName, disabled, describedBy }: DownloadButtonProps) {
+export function DownloadButton({ renderDocument, fileName, disabled, describedBy }: DownloadButtonProps) {
   const [status, setStatus] = useState<"idle" | "working" | "error">("idle");
 
   async function download() {
     setStatus("working");
     try {
       // Load the PDF renderer only when needed; it is large.
-      const [{ pdf }, { NdaPdfDocument }] = await Promise.all([
-        import("@react-pdf/renderer"),
-        import("./NdaPdfDocument"),
-      ]);
-      const blob = await pdf(<NdaPdfDocument coverPage={coverPage} template={template} />).toBlob();
+      const [{ pdf }, element] = await Promise.all([import("@react-pdf/renderer"), renderDocument()]);
+      // react-pdf's types expect a <Document> element; renderDocument returns one.
+      const blob = await pdf(element as Parameters<typeof pdf>[0]).toBlob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
