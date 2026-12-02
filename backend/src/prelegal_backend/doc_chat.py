@@ -25,6 +25,23 @@ say so honestly rather than overselling it.
 - Otherwise leave documentId null.
 """
 
+EXTRACT_PROMPT = """\
+Record what the user has told you about their {name} into its fields.
+Parties: {parties}. Each has the signer's name and title, the company, and a notice address \
+(email or postal). Work out which party is which from how the user describes themselves and \
+the other side (e.g. the business supplying the product or service is the Provider; the one \
+buying or receiving it is the Customer).
+Terms: the key terms the agreement's standard terms refer to: {terms}.
+Today is {today}.
+
+Fill in every detail given anywhere in the conversation, even if the rest of that party or \
+term is unknown (e.g. a company without its signer). Keep the current values unless the user \
+changed them. Leave values that haven't been given as "". Never invent anything.
+
+Current values:
+{fields}
+"""
+
 FILL_PROMPT = """\
 You are Prelegal's assistant. You are guiding the user through drafting a {name} \
 ({description}) in a friendly, free-form conversation. If the conversation so far was \
@@ -39,9 +56,8 @@ Today is {today}.
 How to behave:
 - Ask about one or two things at a time, in plain language, and explain each term briefly \
 when you ask about it. Suggest typical values when the user is unsure, and confirm them.
-- Record every detail in the fields as soon as the user gives it, even if the rest is \
-still unknown. Return every field each turn: keep current values unless the user changes \
-them, and leave unknown values as "".
+- Everything the user has said so far is already recorded in the fields below; ask only \
+about what is still blank or needs confirming.
 - Never invent names, companies or addresses.
 - When every party's company is filled and the main terms are settled, say the document is \
 ready to download as a PDF from the preview, and offer to change anything.
@@ -117,19 +133,29 @@ def _select(messages: list[Message]) -> tuple[str, str | None]:
 
 
 def _fill(doc: DocumentDetail, messages: list[Message], fields: dict[str, Any]) -> ChatResponse:
+    """Record the user's details in a focused extraction call, then reply knowing them.
+
+    One call doing both tended to echo blank fields back on the first turn (PL-10).
+    """
     model = fields_model(doc)
     current = _validate(model, fields).model_dump(by_alias=True)
-    turn_model = create_model("DocTurn", reply=(str, ...), fields=(model, ...))
-    system = FILL_PROMPT.format(
+    prompt_args = dict(
         name=doc.name,
         description=doc.description,
         parties=", ".join(doc.parties),
         terms=", ".join(doc.terms),
         today=date.today().isoformat(),
-        fields=json.dumps(current, indent=2),
     )
-    turn = structured(system, messages, turn_model)
-    return ChatResponse(reply=turn.reply, document_id=doc.id, fields=turn.fields.model_dump(by_alias=True))
+
+    extract_model = create_model("DocExtract", fields=(model, ...))
+    extract_system = EXTRACT_PROMPT.format(**prompt_args, fields=json.dumps(current, indent=2))
+    extracted = structured(extract_system, messages, extract_model, reasoning_effort="medium")
+    updated = extracted.fields.model_dump(by_alias=True)
+
+    reply_model = create_model("DocReply", reply=(str, ...))
+    reply_system = FILL_PROMPT.format(**prompt_args, fields=json.dumps(updated, indent=2))
+    turn = structured(reply_system, messages, reply_model)
+    return ChatResponse(reply=turn.reply, document_id=doc.id, fields=updated)
 
 
 def respond(request: ChatRequest) -> ChatResponse:

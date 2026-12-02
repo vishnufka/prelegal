@@ -19,13 +19,18 @@ class Message(BaseModel):
     content: str
 
 
-def structured[T: BaseModel](system: str, messages: list[Message], schema: type[T]) -> T:
+def structured[T: BaseModel](
+    system: str,
+    messages: list[Message],
+    schema: type[T],
+    reasoning_effort: Literal["low", "medium", "high"] = "low",
+) -> T:
     """Ask the model to continue the conversation, answering in the shape of `schema`."""
     response = completion(
         model=MODEL,
         messages=[{"role": "system", "content": system}, *(m.model_dump() for m in messages)],
         response_format=schema,
-        reasoning_effort="low",
+        reasoning_effort=reasoning_effort,
         extra_body=EXTRA_BODY,
     )
     return schema.model_validate_json(response.choices[0].message.content)

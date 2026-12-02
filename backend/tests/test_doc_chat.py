@@ -70,32 +70,41 @@ def test_selection_then_fills_the_chosen_document_in_the_same_turn(monkeypatch):
     calls = fake_llm(
         monkeypatch,
         SelectTurn={"reply": "A Pilot Agreement fits.", "documentId": "pilot-agreement"},
-        DocTurn={
-            "reply": "Great, a Pilot Agreement. How long should the pilot run?",
-            "fields": pilot_fields(**{"Governing Law": "Delaware"}),
-        },
+        DocExtract={"fields": pilot_fields(**{"Governing Law": "Delaware"})},
+        DocReply={"reply": "Great, a Pilot Agreement. How long should the pilot run?"},
     )
 
     response = doc_chat.respond(request(text="A pilot with Acme under Delaware law"))
 
-    assert [name for name, _ in calls] == ["SelectTurn", "DocTurn"]
+    assert [name for name, _ in calls] == ["SelectTurn", "DocExtract", "DocReply"]
     assert response.document_id == "pilot-agreement"
     assert response.reply == "Great, a Pilot Agreement. How long should the pilot run?"
     assert response.fields["terms"]["Governing Law"] == "Delaware"
-    fill_system = calls[1][1]["messages"][0]["content"]
-    assert "Pilot Agreement" in fill_system and "Pilot Period" in fill_system
+    extract_system = calls[1][1]["messages"][0]["content"]
+    assert "Pilot Agreement" in extract_system and "Pilot Period" in extract_system
 
 
-def test_generic_document_fill_sends_current_fields(monkeypatch):
+def test_generic_document_extracts_fields_then_replies_with_them(monkeypatch):
     current = pilot_fields(**{"Pilot Period": "90 days"})
-    calls = fake_llm(monkeypatch, DocTurn={"reply": "Noted.", "fields": current})
+    extracted = pilot_fields(**{"Pilot Period": "90 days", "Governing Law": "Delaware"})
+    calls = fake_llm(
+        monkeypatch,
+        DocExtract={"fields": extracted},
+        DocReply={"reply": "Noted Delaware."},
+    )
 
-    response = doc_chat.respond(request("pilot-agreement", current))
+    response = doc_chat.respond(request("pilot-agreement", current, text="Delaware law"))
 
-    (name, call), = calls
-    assert name == "DocTurn"
-    assert '"Pilot Period": "90 days"' in call["messages"][0]["content"]
-    assert response.fields == current
+    (extract_name, extract), (reply_name, reply) = calls
+    assert (extract_name, reply_name) == ("DocExtract", "DocReply")
+    # Extraction sees the current fields and reasons harder; the reply sees the extracted ones.
+    assert '"Pilot Period": "90 days"' in extract["messages"][0]["content"]
+    assert extract["reasoning_effort"] == "medium"
+    assert '"Governing Law": "Delaware"' in reply["messages"][0]["content"]
+    assert reply["reasoning_effort"] == "low"
+    assert extract["messages"][1:] == reply["messages"][1:]
+    assert response.reply == "Noted Delaware."
+    assert response.fields == extracted
 
 
 def test_nda_uses_the_nda_chat(monkeypatch):
