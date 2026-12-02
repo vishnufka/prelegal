@@ -11,8 +11,9 @@ scripts/start-mac.sh      # or scripts/start-linux.sh, scripts/start-windows.ps1
 scripts/stop-mac.sh       # or scripts/stop-linux.sh,  scripts/stop-windows.ps1
 ```
 
-Sign-in is a placeholder for now: any email and password will do. The AI chat needs
-`OPENROUTER_API_KEY` in `.env` at the repo root.
+Create an account to start drafting; your documents are saved to it as you work. The
+database is temporary: accounts and documents are wiped whenever the app restarts. The AI chat
+needs `OPENROUTER_API_KEY` in `.env` at the repo root.
 
 ## Layout
 

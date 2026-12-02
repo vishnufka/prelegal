@@ -3,14 +3,13 @@
 import { useId } from "react";
 import { FIELD_DESCRIPTIONS } from "@/lib/nda/coverPage";
 import type { NdaFormData, Party } from "@/lib/nda/types";
+import { inputClass } from "./styles";
 
 interface NdaFormProps {
   data: NdaFormData;
   onChange: (data: NdaFormData) => void;
 }
 
-const inputClass =
-  "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/30 disabled:bg-slate-100 disabled:text-slate-400";
 
 const legendClass = "text-sm font-medium text-slate-800";
 
@@ -62,7 +61,7 @@ function Field({
 function Section({ legend, children }: { legend: string; children: React.ReactNode }) {
   return (
     <fieldset className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
-      <legend className="px-1 text-sm font-semibold uppercase tracking-wide text-slate-500">
+      <legend className="px-1 text-sm font-semibold text-brand-navy">
         {legend}
       </legend>
       {children}
@@ -153,17 +152,17 @@ function PartyFields({
     <Section legend={label}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Company" required>
-          {(control) => <input {...control} className={inputClass} value={party.company} onChange={set("company")} />}
+          {(control) => <input {...control} className={`${inputClass} disabled:bg-slate-100 disabled:text-slate-400`} value={party.company} onChange={set("company")} />}
         </Field>
         <Field label="Signer name" required>
-          {(control) => <input {...control} className={inputClass} value={party.name} onChange={set("name")} />}
+          {(control) => <input {...control} className={`${inputClass} disabled:bg-slate-100 disabled:text-slate-400`} value={party.name} onChange={set("name")} />}
         </Field>
         <Field label="Signer title">
-          {(control) => <input {...control} className={inputClass} value={party.title} onChange={set("title")} />}
+          {(control) => <input {...control} className={`${inputClass} disabled:bg-slate-100 disabled:text-slate-400`} value={party.title} onChange={set("title")} />}
         </Field>
         <Field label="Notice address" hint={FIELD_DESCRIPTIONS.noticeAddress}>
           {(control) => (
-            <input {...control} className={inputClass} value={party.noticeAddress} onChange={set("noticeAddress")} />
+            <input {...control} className={`${inputClass} disabled:bg-slate-100 disabled:text-slate-400`} value={party.noticeAddress} onChange={set("noticeAddress")} />
           )}
         </Field>
       </div>
@@ -183,7 +182,7 @@ export function NdaForm({ data, onChange }: NdaFormProps) {
       <Section legend="Agreement">
         <Field label="Purpose" hint={FIELD_DESCRIPTIONS.purpose} required>
           {(control) => (
-            <textarea {...control} rows={3} className={inputClass} value={data.purpose} onChange={text("purpose")} />
+            <textarea {...control} rows={3} className={`${inputClass} disabled:bg-slate-100 disabled:text-slate-400`} value={data.purpose} onChange={text("purpose")} />
           )}
         </Field>
         <Field label="Effective date" required>
@@ -191,7 +190,7 @@ export function NdaForm({ data, onChange }: NdaFormProps) {
             <input
               {...control}
               type="date"
-              className={inputClass}
+              className={`${inputClass} disabled:bg-slate-100 disabled:text-slate-400`}
               value={data.effectiveDate}
               onChange={text("effectiveDate")}
             />
@@ -229,7 +228,7 @@ export function NdaForm({ data, onChange }: NdaFormProps) {
             {(control) => (
               <input
                 {...control}
-                className={inputClass}
+                className={`${inputClass} disabled:bg-slate-100 disabled:text-slate-400`}
                 placeholder="e.g. Delaware"
                 value={data.governingLaw}
                 onChange={text("governingLaw")}
@@ -240,7 +239,7 @@ export function NdaForm({ data, onChange }: NdaFormProps) {
             {(control) => (
               <input
                 {...control}
-                className={inputClass}
+                className={`${inputClass} disabled:bg-slate-100 disabled:text-slate-400`}
                 placeholder="e.g. courts located in New Castle, DE"
                 value={data.jurisdiction}
                 onChange={text("jurisdiction")}
@@ -253,7 +252,7 @@ export function NdaForm({ data, onChange }: NdaFormProps) {
             <textarea
               {...control}
               rows={3}
-              className={inputClass}
+              className={`${inputClass} disabled:bg-slate-100 disabled:text-slate-400`}
               value={data.modifications}
               onChange={text("modifications")}
             />

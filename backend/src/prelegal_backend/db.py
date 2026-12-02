@@ -1,5 +1,9 @@
 import sqlite3
+from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
+
+from fastapi import Request
 
 SCHEMA = """
 CREATE TABLE users (
@@ -9,6 +13,25 @@ CREATE TABLE users (
     password_hash TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE sessions (
+    token TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- A user's saved document: the chosen template, its fields and the conversation (both JSON).
+CREATE TABLE drafts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    document_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    fields TEXT NOT NULL,
+    messages TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX drafts_by_user ON drafts (user_id, updated_at);
 """
 
 
@@ -23,3 +46,20 @@ def init_db(path: Path) -> None:
     with sqlite3.connect(path) as conn:
         conn.executescript(SCHEMA)
     conn.close()
+
+
+def now() -> str:
+    """A sortable UTC timestamp, precise enough to order rows written in quick succession."""
+    return datetime.now(UTC).isoformat(timespec="microseconds")
+
+
+def connection(request: Request) -> Iterator[sqlite3.Connection]:
+    """FastAPI dependency: a connection for one request, committed if the request succeeds."""
+    conn = sqlite3.connect(request.app.state.database_path)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()

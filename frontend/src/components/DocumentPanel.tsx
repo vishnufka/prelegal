@@ -18,7 +18,7 @@ export function DocumentPanel({ missing, blank = [], fileName, renderDocument, c
     <section aria-label="Document preview" className="lg:sticky lg:top-6">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Preview</h2>
+          <h2 className="font-semibold text-brand-navy">Preview</h2>
           <p id="doc-missing" aria-live="polite" className="mt-1 text-xs text-slate-600">
             {missing.length > 0 ? `Still needed before download: ${missing.join(", ")}` : "Ready to download."}
             {blank.length > 0 && ` Not filled in yet (optional): ${blank.join(", ")}.`}

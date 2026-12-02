@@ -8,12 +8,16 @@ def columns(path, table):
         return [row[1] for row in conn.execute(f"PRAGMA table_info({table})")]
 
 
-def test_init_db_creates_users_table(tmp_path):
+def test_init_db_creates_tables(tmp_path):
     db = tmp_path / "data" / "prelegal.db"
 
     init_db(db)
 
     assert columns(db, "users") == ["id", "email", "name", "password_hash", "created_at"]
+    assert columns(db, "sessions") == ["token", "user_id", "created_at"]
+    assert columns(db, "drafts") == [
+        "id", "user_id", "document_id", "title", "fields", "messages", "created_at", "updated_at",
+    ]
 
 
 def test_init_db_starts_from_scratch(tmp_path):

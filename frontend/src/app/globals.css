@@ -13,5 +13,25 @@
 }
 
 body {
-  @apply bg-slate-100 font-sans text-slate-900;
+  @apply font-sans text-slate-900;
+}
+
+@theme {
+  --color-mist: #eef2f6; /* page background: cool, so documents read as white paper */
+}
+
+body {
+  @apply bg-mist;
+}
+
+/* One visible focus style everywhere. */
+:focus-visible {
+  outline: 2px solid var(--color-brand-blue);
+  outline-offset: 2px;
+}
+
+/* A filled-in blank on a contract: the yellow highlighter used across the site. */
+.highlight {
+  background: linear-gradient(transparent 55%, color-mix(in srgb, var(--color-brand-yellow) 55%, transparent) 55%);
+  padding: 0 0.1em;
 }

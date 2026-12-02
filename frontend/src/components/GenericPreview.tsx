@@ -42,7 +42,7 @@ export function GenericPreview({ doc, terms, fields }: GenericPreviewProps) {
     <article className="space-y-8 font-serif text-[15px] leading-relaxed text-slate-900">
       <section className="space-y-5">
         <h2 className="text-center text-2xl font-bold">{doc.name}</h2>
-        <h3 className="font-sans text-sm font-semibold uppercase tracking-wide text-slate-500">Key Terms</h3>
+        <h3 className="font-sans text-sm font-semibold text-brand-navy">Key terms</h3>
         <dl className="space-y-3">
           {doc.terms.map((term) => (
             <div key={term}>
