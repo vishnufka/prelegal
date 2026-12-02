@@ -11,7 +11,8 @@ scripts/start-mac.sh      # or scripts/start-linux.sh, scripts/start-windows.ps1
 scripts/stop-mac.sh       # or scripts/stop-linux.sh,  scripts/stop-windows.ps1
 ```
 
-Sign-in is a placeholder for now: any email and password will do.
+Sign-in is a placeholder for now: any email and password will do. The AI chat needs
+`OPENROUTER_API_KEY` in `.env` at the repo root.
 
 ## Layout
 
@@ -23,8 +24,8 @@ Sign-in is a placeholder for now: any email and password will do.
 ## Develop
 
 ```bash
-cd frontend && npm install && npm run dev                  # http://localhost:3000
+cd frontend && npm install && npm run dev                  # http://localhost:3000, /api proxied to :8000
 cd backend && uv run uvicorn prelegal_backend.main:app --reload --port 8000
 cd frontend && npm test && npm run lint
-cd backend && uv run pytest
+cd backend && uv run pytest                                # add -m live to call the real LLM
 ```
