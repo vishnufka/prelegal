@@ -1,3 +1,5 @@
+import { apiRequest, jsonBody } from "./api";
+
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
@@ -18,23 +20,8 @@ export interface ChatTurn {
   fields: unknown;
 }
 
-const GENERIC_ERROR = "Something went wrong reaching the assistant. Please try again.";
+const CHAT_ERROR = "Something went wrong reaching the assistant. Please try again.";
 
 /** Sends the conversation and current fields; returns the reply, chosen document and updated fields. */
-export async function sendChat(request: ChatRequest, fetchFn: typeof fetch = fetch): Promise<ChatTurn> {
-  let response: Response;
-  try {
-    response = await fetchFn("/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-    });
-  } catch {
-    throw new Error(GENERIC_ERROR);
-  }
-  if (!response.ok) {
-    const detail = await response.json().then((b) => b?.detail, () => null);
-    throw new Error(typeof detail === "string" ? detail : GENERIC_ERROR);
-  }
-  return response.json();
-}
+export const sendChat = (request: ChatRequest, fetchFn: typeof fetch = fetch) =>
+  apiRequest<ChatTurn>("/api/chat", jsonBody("POST", request), fetchFn, CHAT_ERROR);

@@ -2,10 +2,8 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from fastapi.testclient import TestClient
 
 from prelegal_backend import llm, nda_chat
-from prelegal_backend.main import create_app
 from prelegal_backend.nda_chat import ChatTurn, Message, NdaFields
 
 from .fixtures import EMPTY_PARTY, FIELDS
@@ -23,13 +21,6 @@ def fake_completion(reply="Got it. Who is the second party?", **field_changes):
 
     completion.calls = calls
     return completion
-
-
-@pytest.fixture
-def client(tmp_path):
-    app = create_app(database_path=tmp_path / "db.sqlite", static_dir=tmp_path / "none")
-    with TestClient(app) as c:
-        yield c
 
 
 def test_respond_uses_cerebras_structured_outputs(monkeypatch):

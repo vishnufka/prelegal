@@ -1,7 +1,7 @@
 import { Document, Page, Text, View } from "@react-pdf/renderer";
 import { SIGNING_STATEMENT, type CoverPage } from "@/lib/nda/coverPage";
 import type { NdaTemplate } from "@/lib/nda/types";
-import { PdfSegments, styles } from "./pdf";
+import { PdfDisclaimer, PdfSegments, styles } from "./pdf";
 
 // PDF rendering of the same model NdaPreview shows on screen. Loaded lazily
 // (see DownloadButton) so @react-pdf/renderer is only fetched on download.
@@ -10,6 +10,7 @@ export function NdaPdfDocument({ coverPage, template }: { coverPage: CoverPage; 
   return (
     <Document title="Mutual Non-Disclosure Agreement" creator="Prelegal">
       <Page size="LETTER" style={styles.page}>
+        <PdfDisclaimer />
         <Text style={styles.title}>Mutual Non-Disclosure Agreement</Text>
         <Text style={styles.muted}>
           <PdfSegments segments={coverPageText.intro} />
@@ -53,6 +54,7 @@ export function NdaPdfDocument({ coverPage, template }: { coverPage: CoverPage; 
       </Page>
 
       <Page size="LETTER" style={styles.page}>
+        <PdfDisclaimer />
         <Text style={styles.title}>{terms.heading}</Text>
         {terms.sections.map((section) => (
           <Text key={section.number} style={styles.paragraph}>

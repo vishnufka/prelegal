@@ -4,9 +4,9 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
-from . import doc_chat, documents
+from . import auth, doc_chat, documents, drafts
 from .db import init_db
 
 # Local runs read OPENROUTER_API_KEY from the repo's .env; in Docker it comes from --env-file.
@@ -14,6 +14,8 @@ load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 
 api = APIRouter(prefix="/api")
 logger = logging.getLogger(__name__)
+api.include_router(auth.router)
+api.include_router(drafts.router)
 
 
 @api.get("/health")
@@ -34,7 +36,7 @@ def get_document(doc_id: str) -> documents.DocumentDetail:
         raise HTTPException(404, f"Unknown document: {doc_id}") from None
 
 
-@api.post("/chat", response_model_by_alias=True)
+@api.post("/chat", response_model_by_alias=True, dependencies=[Depends(auth.current_user)])
 def chat(request: doc_chat.ChatRequest) -> doc_chat.ChatResponse:
     try:
         return doc_chat.respond(request)
@@ -54,6 +56,7 @@ def create_app(database_path: Path, static_dir: Path) -> FastAPI:
         yield
 
     app = FastAPI(title="Prelegal", lifespan=lifespan)
+    app.state.database_path = database_path
     app.include_router(api)
     # Mounted last so /api routes take precedence over the static frontend.
     if Path(static_dir).is_dir():

@@ -1,7 +1,7 @@
 import { Document, Page, Text, View } from "@react-pdf/renderer";
 import type { Clause, DocumentDetail, DocumentFields, ParsedTerms } from "@/lib/documents/types";
 import { PARTY_ROWS } from "./GenericPreview";
-import { PdfSegments, styles } from "./pdf";
+import { PdfDisclaimer, PdfSegments, styles } from "./pdf";
 
 // PDF rendering of what GenericPreview shows on screen. Loaded lazily on download.
 
@@ -26,6 +26,7 @@ export function GenericPdfDocument({ doc, terms, fields }: { doc: DocumentDetail
   return (
     <Document title={doc.name} creator="Prelegal">
       <Page size="LETTER" style={styles.page}>
+        <PdfDisclaimer />
         <Text style={styles.title}>{doc.name}</Text>
         <Text style={styles.heading}>KEY TERMS</Text>
         {doc.terms.map((term) => (
@@ -58,6 +59,7 @@ export function GenericPdfDocument({ doc, terms, fields }: { doc: DocumentDetail
       </Page>
 
       <Page size="LETTER" style={styles.page}>
+        <PdfDisclaimer />
         <Text style={styles.title}>{terms.title}</Text>
         <PdfClauses clauses={terms.clauses} />
       </Page>

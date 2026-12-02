@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ChatMessage } from "@/lib/chat";
+import { inputClass, primaryButton } from "./styles";
 
 interface ChatProps {
   messages: ChatMessage[];
@@ -76,12 +77,12 @@ export function Chat({ messages, pending, error, onSend }: ChatProps) {
             }
           }}
           placeholder="Type your message…"
-          className="flex-1 resize-none rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/30"
+          className={`${inputClass} flex-1 resize-none`}
         />
         <button
           type="submit"
           disabled={pending || !input.trim()}
-          className="rounded-md bg-brand-purple px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-purple/90 disabled:cursor-not-allowed disabled:bg-slate-300"
+          className={primaryButton}
         >
           Send
         </button>

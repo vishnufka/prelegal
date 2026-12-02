@@ -1,13 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Chat } from "./Chat";
 import { DocumentPanel } from "./DocumentPanel";
 import { GenericForm } from "./GenericForm";
 import { GenericPreview } from "./GenericPreview";
 import { NdaForm } from "./NdaForm";
 import { NdaPreview } from "./NdaPreview";
+import { ApiError, isUnauthorized } from "@/lib/api";
 import { sendChat, type ChatMessage } from "@/lib/chat";
+import { DISCLAIMER } from "@/lib/disclaimer";
+import { draftTitle, getDraft, queueSave, saveDraft, savesSettled, type DraftInput } from "@/lib/drafts";
 import { fetchDocument, fetchDocuments } from "@/lib/documents/api";
 import { blankTerms, emptyFields, missingFields, pdfFileName } from "@/lib/documents/fields";
 import { parseTerms } from "@/lib/documents/parse";
@@ -20,6 +24,7 @@ import {
   todayIso,
 } from "@/lib/nda/coverPage";
 import type { NdaFormData, NdaTemplate } from "@/lib/nda/types";
+import { useApiFailure } from "@/lib/useApiFailure";
 
 const NDA_ID = "mutual-nda"; // Also in backend/src/prelegal_backend/documents.py.
 
@@ -48,13 +53,55 @@ async function openDocument(id: string, fields: unknown): Promise<Open> {
   return { kind: "generic", doc, fields: (fields as DocumentFields | null) ?? emptyFields(doc) };
 }
 
-/** Picks a document (by menu or by chatting) and drafts it with the assistant. */
-export function DocumentWorkspace({ ndaTemplate }: { ndaTemplate: NdaTemplate }) {
+/** What gets saved for the open document, or null before one is chosen. */
+function snapshot(open: Open, messages: ChatMessage[], documents: DocumentSummary[]): DraftInput | null {
+  if (open.kind === "none") return null;
+  if (open.kind === "nda") {
+    const name = documents.find((d) => d.id === NDA_ID)?.name ?? "Mutual Non-Disclosure Agreement";
+    const companies = [open.fields.party1.company, open.fields.party2.company];
+    return { documentId: NDA_ID, title: draftTitle(name, companies), fields: open.fields, messages };
+  }
+  const companies = open.doc.parties.map((role) => open.fields.parties[role]?.company ?? "");
+  return { documentId: open.doc.id, title: draftTitle(open.doc.name, companies), fields: open.fields, messages };
+}
+
+const AUTOSAVE_DELAY_MS = 600;
+
+interface SavedDraft {
+  /** null until the first save creates it. */
+  id: number | null;
+  /** The last content saved, as JSON, to skip saves that would change nothing. */
+  lastSaved: string | null;
+}
+type SaveStatus = "idle" | "saving" | "saved" | "error";
+
+interface WorkspaceProps {
+  ndaTemplate: NdaTemplate;
+  /** A saved draft to reopen; otherwise the workspace starts a new one. */
+  draftId: number | null;
+  /** Called when the open draft changes: first saved (its new id), or a new one started (null). */
+  onDraftChange: (id: number | null) => void;
+}
+
+/**
+ * Picks a document (by menu or by chatting) and drafts it with the assistant.
+ * Once a document is chosen, the draft autosaves to the user's documents.
+ */
+export function DocumentWorkspace({ ndaTemplate, draftId: initialDraftId, onDraftChange }: WorkspaceProps) {
+  const router = useRouter();
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [open, setOpen] = useState<Open>({ kind: "none" });
   const [messages, setMessages] = useState<ChatMessage[]>([GREETING]);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState(initialDraftId !== null);
   const [error, setError] = useState<string | null>(null);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+
+  // The open draft's saving state. Each save captures the draft it belongs to, so a save that
+  // finishes after the user has moved on still lands on the right draft and never creates it twice.
+  const draft = useRef<SavedDraft>({ id: initialDraftId, lastSaved: null });
+  const mounted = useRef(true);
+
+  const fail = useApiFailure(setError);
 
   useEffect(() => {
     fetchDocuments()
@@ -62,33 +109,109 @@ export function DocumentWorkspace({ ndaTemplate }: { ndaTemplate: NdaTemplate })
       .catch(() => setError("Couldn’t load the list of documents. Please refresh the page."));
   }, []);
 
+  // Reopen a saved draft.
+  useEffect(() => {
+    if (initialDraftId === null) return;
+    // Wait for any save still running from the page the user just left.
+    savesSettled()
+      .then(() => getDraft(initialDraftId))
+      .then(async (saved) => {
+        setOpen(await openDocument(saved.documentId, saved.fields));
+        setMessages(saved.messages);
+        const { documentId, title, fields, messages } = saved;
+        draft.current.lastSaved = JSON.stringify({ documentId, title, fields, messages });
+        setSaveStatus("saved");
+      })
+      .catch((e) => {
+        // Whatever went wrong, new work here must not overwrite the draft we couldn't load.
+        draft.current = { id: null, lastSaved: null };
+        onDraftChange(null);
+        if (e instanceof ApiError && e.status === 404) {
+          setError("That document couldn’t be found. It may have been deleted. You can start a new one here.");
+        } else if (isUnauthorized(e)) {
+          fail(e);
+        } else {
+          setError("Couldn’t open that document. Go to My documents to try again, or start a new one here.");
+        }
+      })
+      .finally(() => setPending(false));
+    // Only on mount: the page remounts the workspace to open a different draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function persist(input: DraftInput) {
+    const target = draft.current;
+    const json = JSON.stringify(input);
+    const isOpen = () => target === draft.current && mounted.current;
+    queueSave(async () => {
+      if (json === target.lastSaved) return;
+      if (isOpen()) setSaveStatus("saving");
+      try {
+        const saved = await saveDraft(target.id, input);
+        if (target.id === null) {
+          target.id = saved.id;
+          if (isOpen()) onDraftChange(saved.id);
+        }
+        target.lastSaved = json;
+        if (isOpen()) setSaveStatus("saved");
+      } catch (e) {
+        if (isOpen()) setSaveStatus("error");
+        if (isUnauthorized(e) && isOpen()) router.replace("/login/");
+      }
+    });
+  }
+
+  // Autosave shortly after anything changes: assistant replies and manual edits alike.
+  const current = useMemo(() => snapshot(open, messages, documents), [open, messages, documents]);
+  const latest = useRef(current);
+  latest.current = current;
+  useEffect(() => {
+    if (!current || pending) return;
+    const timer = setTimeout(() => persist(current), AUTOSAVE_DELAY_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, pending]);
+  // Don't lose the last edit when leaving the page before the timer fires.
+  useEffect(() => {
+    mounted.current = true; // Set again when React's dev mode remounts.
+    return () => {
+      mounted.current = false;
+      if (latest.current) persist(latest.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const documentId = open.kind === "nda" ? NDA_ID : open.kind === "generic" ? open.doc.id : null;
   const hasConversation = messages.some((m) => m.role === "user");
 
-  function confirmDiscard() {
-    return !hasConversation || window.confirm("This clears the current document and conversation. Continue?");
+  /** Starts a fresh draft; the current one stays saved in My documents. */
+  function newDraft(next: Open, greeting: ChatMessage) {
+    if (latest.current) persist(latest.current);
+    draft.current = { id: null, lastSaved: null };
+    onDraftChange(null);
+    setSaveStatus("idle");
+    setOpen(next);
+    setMessages([greeting]);
   }
 
   async function choose(id: string) {
-    if (!id || id === documentId || !confirmDiscard()) return;
+    if (!id || id === documentId) return;
     setError(null);
     // Block sending while the document loads, so a reply can't land on the wrong one.
     setPending(true);
     try {
-      setOpen(await openDocument(id, null));
+      const next = await openDocument(id, null);
       const name = documents.find((d) => d.id === id)?.name ?? "document";
-      setMessages([documentGreeting(name)]);
+      newDraft(next, documentGreeting(name));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      fail(e);
     } finally {
       setPending(false);
     }
   }
 
   function startOver() {
-    if (!confirmDiscard()) return;
-    setOpen({ kind: "none" });
-    setMessages([GREETING]);
+    newDraft({ kind: "none" }, GREETING);
     setError(null);
   }
 
@@ -111,7 +234,7 @@ export function DocumentWorkspace({ ndaTemplate }: { ndaTemplate: NdaTemplate })
       return true;
     } catch (e) {
       setMessages(messages);
-      setError(e instanceof Error ? e.message : String(e));
+      fail(e);
       return false;
     } finally {
       setPending(false);
@@ -144,9 +267,17 @@ export function DocumentWorkspace({ ndaTemplate }: { ndaTemplate: NdaTemplate })
           disabled={pending || (!hasConversation && open.kind === "none")}
           className="text-sm font-medium text-brand-blue hover:underline disabled:text-slate-400 disabled:no-underline"
         >
-          Start over
+          Start a new document
         </button>
+        <SaveIndicator status={saveStatus} />
       </div>
+
+      {open.kind !== "none" && (
+        <p className="rounded-md border-l-4 border-brand-yellow bg-white px-4 py-3 text-sm text-slate-700 shadow-sm">
+          <span className="font-semibold text-brand-navy">Draft only. </span>
+          {DISCLAIMER}
+        </p>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
         <section aria-label="Chat with the assistant" className="space-y-4">
@@ -171,7 +302,7 @@ export function DocumentWorkspace({ ndaTemplate }: { ndaTemplate: NdaTemplate })
         {open.kind === "nda" && <NdaPanel template={ndaTemplate} data={open.fields} />}
         {open.kind === "generic" && <GenericPanel doc={open.doc} fields={open.fields} />}
         {open.kind === "none" && (
-          <section className="rounded-lg border border-dashed border-slate-300 p-8 text-sm text-slate-600">
+          <section className="rounded-lg border border-dashed border-slate-300 bg-white/60 p-8 text-sm text-slate-600">
             <h2 className="mb-2 font-semibold text-brand-navy">Your document will appear here</h2>
             <p>Tell the assistant what you need, or choose one of these from the menu:</p>
             <ul className="mt-3 list-disc space-y-1 pl-5">
@@ -183,6 +314,24 @@ export function DocumentWorkspace({ ndaTemplate }: { ndaTemplate: NdaTemplate })
         )}
       </div>
     </div>
+  );
+}
+
+const SAVE_LABELS: Record<SaveStatus, string> = {
+  idle: "",
+  saving: "Saving…",
+  saved: "Saved to My documents",
+  error: "Couldn’t save. Your changes will be retried with the next edit.",
+};
+
+function SaveIndicator({ status }: { status: SaveStatus }) {
+  return (
+    <span
+      aria-live="polite"
+      className={`ml-auto text-xs ${status === "error" ? "text-rose-600" : "text-slate-500"}`}
+    >
+      {SAVE_LABELS[status]}
+    </span>
   );
 }
 
