@@ -3,6 +3,13 @@
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+
+  /* Prelegal brand colours */
+  --color-brand-yellow: #ecad0a; /* accent */
+  --color-brand-blue: #209dd7; /* primary: links, focus */
+  --color-brand-purple: #753991; /* submit buttons */
+  --color-brand-navy: #032147; /* headings */
+  --color-brand-gray: #888888; /* muted text */
 }
 
 body {

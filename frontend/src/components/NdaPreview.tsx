@@ -26,7 +26,7 @@ function Segments({ segments }: { segments: Segment[] }) {
             );
           case "link":
             return (
-              <a key={i} href={s.href} target="_blank" rel="noreferrer" className="text-indigo-700 underline">
+              <a key={i} href={s.href} target="_blank" rel="noreferrer" className="text-brand-blue underline">
                 {s.text}
               </a>
             );
