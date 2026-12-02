@@ -9,6 +9,9 @@ authors = [
 requires-python = ">=3.15"
 dependencies = [
     "fastapi>=0.165.0",
+    "litellm>=1.112.0",
+    "pydantic>=2.14.4",
+    "python-dotenv>=1.2.4",
     "uvicorn[standard]>=0.55.0",
 ]
 
@@ -24,3 +27,6 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Live tests call the real LLM; run them with `uv run pytest -m live`.
+markers = ["live: calls the real LLM via OpenRouter (needs OPENROUTER_API_KEY)"]
+addopts = "-m 'not live'"

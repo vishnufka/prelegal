@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { DownloadButton } from "./DownloadButton";
+import { NdaChat } from "./NdaChat";
 import { NdaForm } from "./NdaForm";
 import { NdaPreview } from "./NdaPreview";
 import {
@@ -15,6 +16,8 @@ import type { NdaTemplate } from "@/lib/nda/types";
 
 export function NdaCreator({ template }: { template: NdaTemplate }) {
   const [data, setData] = useState(createDefaultFormData);
+  // The assistant replaces all fields when it replies, so manual edits wait until it has.
+  const [chatPending, setChatPending] = useState(false);
 
   // Default the effective date to today in the user's time zone. Done after
   // mount so the statically rendered page doesn't bake in the build date.
@@ -27,8 +30,16 @@ export function NdaCreator({ template }: { template: NdaTemplate }) {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
-      <section aria-label="NDA details">
-        <NdaForm data={data} onChange={setData} />
+      <section aria-label="NDA details" className="space-y-4">
+        <NdaChat data={data} onChange={setData} onPendingChange={setChatPending} />
+        <details>
+          <summary className="cursor-pointer text-sm font-medium text-brand-blue hover:underline">
+            Edit fields manually
+          </summary>
+          <fieldset disabled={chatPending} className="mt-3 min-w-0 disabled:opacity-60">
+            <NdaForm data={data} onChange={setData} />
+          </fieldset>
+        </details>
       </section>
 
       <section aria-label="NDA preview" className="lg:sticky lg:top-6">
