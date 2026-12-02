@@ -70,3 +70,27 @@ def test_real_model_offers_an_alternative_for_unsupported_documents():
 
     assert response.document_id is None
     assert response.reply.strip()
+
+
+@pytest.mark.parametrize(
+    "text, document_id, roles",
+    [
+        (
+            "We're Brightloop, a SaaS vendor. Our customer Northwind wants to try our product in a pilot first.",
+            "pilot-agreement",
+            {"Provider": "brightloop", "Customer": "northwind"},
+        ),
+        (
+            "I need a partnership agreement between my company Lumen and our reseller partner Orbit.",
+            "partnership-agreement",
+            {"Company": "lumen", "Partner": "orbit"},
+        ),
+    ],
+)
+def test_real_model_records_each_company_in_its_role_on_the_first_turn(text, document_id, roles):
+    # Regression (PL-10): the first turn used to echo blank party fields back.
+    response = chat(text)
+
+    assert response.document_id == document_id
+    for role, company in roles.items():
+        assert company in response.fields["parties"][role]["company"].lower()
