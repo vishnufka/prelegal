@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from prelegal_backend import nda_chat
+from prelegal_backend import llm, nda_chat
 from prelegal_backend.main import create_app
 from prelegal_backend.nda_chat import ChatTurn, Message, NdaFields
 
@@ -34,7 +34,7 @@ def client(tmp_path):
 
 def test_respond_uses_cerebras_structured_outputs(monkeypatch):
     completion = fake_completion(governingLaw="Delaware")
-    monkeypatch.setattr(nda_chat, "completion", completion)
+    monkeypatch.setattr(llm, "completion", completion)
 
     turn = nda_chat.respond(
         [Message(role="user", content="Delaware law please")], NdaFields.model_validate(FIELDS)
@@ -50,7 +50,7 @@ def test_respond_uses_cerebras_structured_outputs(monkeypatch):
 
 def test_prompt_includes_current_fields_and_history(monkeypatch):
     completion = fake_completion()
-    monkeypatch.setattr(nda_chat, "completion", completion)
+    monkeypatch.setattr(llm, "completion", completion)
     fields = NdaFields.model_validate({**FIELDS, "governingLaw": "Oregon"})
 
     nda_chat.respond(
@@ -73,12 +73,12 @@ def test_prompt_includes_current_fields_and_history(monkeypatch):
 
 def test_chat_endpoint_returns_reply_and_fields(client, monkeypatch):
     monkeypatch.setattr(
-        nda_chat, "completion", fake_completion(party1={**EMPTY_PARTY, "company": "Acme"})
+        llm, "completion", fake_completion(party1={**EMPTY_PARTY, "company": "Acme"})
     )
 
     response = client.post(
         "/api/chat",
-        json={"messages": [{"role": "user", "content": "We are Acme"}], "fields": FIELDS},
+        json={"documentId": "mutual-nda", "messages": [{"role": "user", "content": "We are Acme"}], "fields": FIELDS},
     )
 
     assert response.status_code == 200
@@ -87,16 +87,17 @@ def test_chat_endpoint_returns_reply_and_fields(client, monkeypatch):
     assert body["fields"]["party1"]["company"] == "Acme"
     # camelCase on the wire, matching the frontend's NdaFormData.
     assert set(body["fields"]) == set(FIELDS)
+    assert body["documentId"] == "mutual-nda"
 
 
 def test_chat_endpoint_reports_llm_failure_as_502(client, monkeypatch):
     def broken(**kwargs):
         raise RuntimeError("upstream down")
 
-    monkeypatch.setattr(nda_chat, "completion", broken)
+    monkeypatch.setattr(llm, "completion", broken)
 
     response = client.post(
-        "/api/chat", json={"messages": [{"role": "user", "content": "hi"}], "fields": FIELDS}
+        "/api/chat", json={"documentId": "mutual-nda", "messages": [{"role": "user", "content": "hi"}], "fields": FIELDS}
     )
 
     assert response.status_code == 502
@@ -107,6 +108,7 @@ def test_chat_endpoint_rejects_invalid_fields(client):
     response = client.post(
         "/api/chat",
         json={
+            "documentId": "mutual-nda",
             "messages": [{"role": "user", "content": "hi"}],
             "fields": {**FIELDS, "mndaTermType": "forever"},
         },
@@ -116,6 +118,49 @@ def test_chat_endpoint_rejects_invalid_fields(client):
 
 
 def test_chat_endpoint_requires_a_message(client):
-    response = client.post("/api/chat", json={"messages": [], "fields": FIELDS})
+    response = client.post("/api/chat", json={"documentId": "mutual-nda", "messages": [], "fields": FIELDS})
 
     assert response.status_code == 422
+
+
+def test_chat_endpoint_404s_for_unknown_document(client):
+    response = client.post(
+        "/api/chat",
+        json={"documentId": "nope", "messages": [{"role": "user", "content": "hi"}], "fields": {}},
+    )
+
+    assert response.status_code == 404
+
+
+def test_documents_endpoints(client):
+    docs = client.get("/api/documents").json()
+    assert len(docs) == 11
+    assert {"id", "name", "description"} == set(docs[0])
+
+    pilot = client.get("/api/documents/pilot-agreement").json()
+    assert pilot["parties"] == ["Customer", "Provider"]
+    assert "Pilot Period" in pilot["terms"]
+    assert pilot["template"].startswith("# Pilot Agreement")
+
+    assert client.get("/api/documents/nope").status_code == 404
+
+
+def test_chat_endpoint_rejects_fields_for_the_wrong_document(client):
+    response = client.post(
+        "/api/chat",
+        json={"documentId": "pilot-agreement", "messages": [{"role": "user", "content": "hi"}], "fields": FIELDS},
+    )
+
+    assert response.status_code == 422
+
+
+def test_chat_endpoint_reports_an_invalid_llm_answer_as_502(client, monkeypatch):
+    monkeypatch.setattr(llm, "completion", fake_completion())
+    # The fake answers with NDA fields, which don't fit the pilot agreement's schema.
+
+    response = client.post(
+        "/api/chat",
+        json={"documentId": "pilot-agreement", "messages": [{"role": "user", "content": "hi"}], "fields": None},
+    )
+
+    assert response.status_code == 502

@@ -47,3 +47,26 @@ def test_real_model_records_companies_before_signers_are_known():
     companies = (turn.fields.party1.company + turn.fields.party2.company).lower()
     assert "acme" in companies and "globex" in companies
     assert "california" in turn.fields.governing_law.lower()
+
+
+def chat(text, document_id=None, fields=None):
+    from prelegal_backend.doc_chat import ChatRequest, respond as doc_respond
+
+    return doc_respond(
+        ChatRequest(document_id=document_id, messages=[{"role": "user", "content": text}], fields=fields)
+    )
+
+
+def test_real_model_picks_a_listed_document_and_starts_filling_it():
+    response = chat("I need a pilot agreement between Acme Corp (customer) and Globex (provider).")
+
+    assert response.document_id == "pilot-agreement"
+    companies = {p["company"].lower() for p in response.fields["parties"].values()}
+    assert any("acme" in c for c in companies) and any("globex" in c for c in companies)
+
+
+def test_real_model_offers_an_alternative_for_unsupported_documents():
+    response = chat("Can you draft an employment contract for a new engineer?")
+
+    assert response.document_id is None
+    assert response.reply.strip()
